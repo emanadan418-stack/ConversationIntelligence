@@ -1,0 +1,342 @@
+# ConversationIntelligence
+
+A local, privacy-first meeting transcription and analysis tool. Upload an audio recording and get a full transcript with speaker labels, an AI-generated summary, decisions, action items, risks, and open questions — all running entirely on your own machine, with no audio or text ever sent to an external server.
+
+---
+
+## Table of Contents
+
+1. [Features](#1-features)
+2. [Screenshots](#2-screenshots)
+3. [How It Works](#3-how-it-works)
+4. [Requirements](#4-requirements)
+5. [Installation](#5-installation)
+6. [Configuration](#6-configuration)
+7. [Quick Start](#7-quick-start)
+8. [Pipeline Stages](#8-pipeline-stages)
+9. [Models](#9-models)
+10. [Project Structure](#10-project-structure)
+11. [Running Tests](#11-running-tests)
+12. [Evaluation](#12-evaluation)
+13. [Known Limitations](#13-known-limitations)
+14. [Privacy & Security](#14-privacy--security)
+15. [License](#15-license)
+
+---
+
+## 1. Features
+
+- **Local speech-to-text** via [faster-whisper](https://github.com/SYSTRAN/faster-whisper) — no API key required
+- **CPU-only speaker diarization** using MFCC features and agglomerative clustering (no pyannote, no credentials)
+- **LLM analysis** via [Ollama](https://ollama.com) — runs the model locally; default is `llama3.2:3b`
+- **Structured output**: executive summary, topic list, decisions, action items, risks, open questions
+- **Evidence linking**: every extracted item is linked back to the transcript segment it came from
+- **Four export formats**: Markdown, JSON, plain text, CSV (action items)
+- **WER and DER evaluation** with optional reference transcript
+- **Speaker renaming** — rename `Speaker 1`, `Speaker 2`, etc. to real names after the fact
+- **SQLite persistence** — meetings survive app restarts
+- **Streamlit UI** — runs in a browser tab at `localhost:8520`
+- Supports `.wav`, `.mp3`, `.m4a`, `.ogg`, `.flac` up to 500 MB
+
+---
+
+## 2. Screenshots
+
+| Home — upload a recording | Results — AI analysis |
+|---|---|
+| Upload zone, recent meetings sidebar | Executive summary, decisions, action items |
+
+| Transcript — speaker turns | Evaluation — WER / DER |
+|---|---|
+| Per-speaker colour-coded turns, search | Segment count, word count, processing time |
+
+---
+
+## 3. How It Works
+
+```
+Audio file
+    │
+    ▼
+ 1. Validate        — file type, size, duration checks
+ 2. Copy            — save original to data/meetings/<id>/
+ 3. Preprocess      — resample to 16 kHz mono WAV (librosa)
+ 4. Transcribe      — faster-whisper → timestamped segments
+ 5. Diarize         — MFCC + agglomerative clustering → speaker labels
+ 6. Align           — merge transcript segments with speaker segments
+ 7. Analyse         — Ollama LLM → structured JSON (summary, decisions, …)
+ 8. Validate output — evidence cross-check, schema validation
+    │
+    ▼
+ SQLite + filesystem storage
+```
+
+The pipeline runs in a background thread so the Streamlit UI stays responsive.
+
+---
+
+## 4. Requirements
+
+| Requirement | Version | Notes |
+|---|---|---|
+| Python | 3.11 or 3.12 | 3.14 also works |
+| [Ollama](https://ollama.com/download) | 0.6+ | Must be running before analysis |
+| ffmpeg | any recent | Optional; improves MP3/M4A support |
+| RAM | ≥ 8 GB | 16 GB recommended for `medium` Whisper model |
+| Disk | ≥ 2 GB free | For Whisper model files |
+
+**No GPU required.** Everything runs on CPU.
+
+---
+
+## 5. Installation
+
+### 5.1 Install Ollama
+
+Download and install from [https://ollama.com/download](https://ollama.com/download).
+
+Pull the default LLM:
+
+```powershell
+ollama pull llama3.2:3b
+```
+
+Verify Ollama is running:
+
+```powershell
+ollama list
+```
+
+### 5.2 Install Python
+
+Download Python 3.12 from [https://www.python.org/downloads/](https://www.python.org/downloads/).
+
+Tick **"Add Python to PATH"** during setup.
+
+### 5.3 Install ffmpeg (optional but recommended)
+
+```powershell
+winget install Gyan.FFmpeg
+```
+
+Or download from [https://ffmpeg.org/download.html](https://ffmpeg.org/download.html) and add `ffmpeg.exe` to your PATH.
+
+### 5.4 Clone the repository
+
+```powershell
+git clone https://github.com/YOUR_USERNAME/ConversationIntelligence.git
+cd ConversationIntelligence
+```
+
+### 5.5 Create a virtual environment and install dependencies
+
+```powershell
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+> **Note:** `faster-whisper` will download the Whisper model on first use (about 150 MB for `base`, 1.5 GB for `medium`). This is stored in `~/.cache/huggingface/`.
+
+### 5.6 Create your environment file
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Edit `.env` to set your preferred model names, storage path, or file size limits (all defaults work out of the box).
+
+---
+
+## 6. Configuration
+
+All settings are read from `.env` at startup. See `.env.example` for the full list.
+
+| Variable | Default | Description |
+|---|---|---|
+| `DATA_DIR` | `./data` | Where meetings, transcripts, and the database are stored |
+| `OLLAMA_HOST` | `http://localhost:11434` | Ollama API endpoint |
+| `OLLAMA_MODEL` | `llama3.2:3b` | Model used for analysis |
+| `WHISPER_MODEL` | `base` | Whisper model size (`tiny`, `base`, `small`, `medium`, `large-v3`) |
+| `MAX_FILE_SIZE_MB` | `500` | Upload size limit |
+| `MAX_DURATION_SECONDS` | `7200` | Recording duration limit (2 hours) |
+| `MAX_SPEAKERS` | `6` | Upper bound on speaker count for diarization |
+| `DEBUG` | `false` | Enable verbose logging |
+
+---
+
+## 7. Quick Start
+
+```powershell
+# 1. Activate your virtual environment
+.\venv\Scripts\Activate.ps1
+
+# 2. Start Ollama (if not already running as a service)
+Start-Process ollama -ArgumentList "serve" -WindowStyle Hidden
+
+# 3. Launch the app
+streamlit run app.py --server.port 8520
+```
+
+Open [http://localhost:8520](http://localhost:8520) in your browser.
+
+**To process a meeting:**
+1. Click **New Meeting** (or drag a file onto the upload zone on the Home page).
+2. Wait for the pipeline to complete — progress is shown in the sidebar.
+3. Click the meeting in the sidebar to open the Results page.
+
+---
+
+## 8. Pipeline Stages
+
+| Stage | Module | What happens |
+|---|---|---|
+| Validate | `src/audio_ingestion.py` | Checks file type, size, and minimum duration |
+| Copy | `src/pipeline.py` | Saves the original file to `data/meetings/<id>/original.*` |
+| Preprocess | `src/pipeline.py` | Resamples to 16 kHz mono WAV using librosa |
+| Transcribe | `src/transcription.py` | faster-whisper produces timestamped segments |
+| Diarize | `src/diarization.py` | MFCC extraction → StandardScaler → AgglomerativeClustering (Ward) |
+| Align | `src/alignment.py` | Merges transcript and diarization timelines by time overlap |
+| Analyse | `src/analysis.py` | Sends chunked transcript to Ollama; extracts JSON with retry |
+| Validate output | `src/evidence.py` | Confirms every evidence reference points to a real segment ID |
+
+Diarization uses a silhouette-score sweep to estimate speaker count automatically (up to `MAX_SPEAKERS`). For long recordings the hop length is scaled to cap frame count at 4000, preventing out-of-memory errors.
+
+---
+
+## 9. Models
+
+### Speech-to-Text (Whisper)
+
+| Model | Size | Speed (CPU) | Accuracy |
+|---|---|---|---|
+| `tiny` | ~75 MB | fastest | lowest |
+| `base` | ~145 MB | fast | good (default) |
+| `small` | ~460 MB | moderate | better |
+| `medium` | ~1.5 GB | slow | best practical |
+| `large-v3` | ~3 GB | slowest | highest |
+
+Change the model in Settings or by setting `WHISPER_MODEL` in `.env`.
+
+### LLM (Ollama)
+
+Default: `llama3.2:3b`. Any chat model available in your local Ollama installation works. Larger models produce more detailed analysis at the cost of speed.
+
+```powershell
+# Examples
+ollama pull llama3.2:3b       # default, fast
+ollama pull llama3.1:8b       # better quality
+ollama pull mistral:7b        # alternative
+```
+
+---
+
+## 10. Project Structure
+
+```
+ConversationIntelligence/
+├── app.py                  # Streamlit UI (all pages)
+├── src/
+│   ├── schemas.py          # Pydantic v2 data models
+│   ├── pipeline.py         # 8-stage processing coordinator
+│   ├── transcription.py    # faster-whisper STT
+│   ├── diarization.py      # MFCC-based speaker clustering
+│   ├── alignment.py        # Transcript + diarization merge
+│   ├── analysis.py         # Ollama LLM structured analysis
+│   ├── storage.py          # SQLite + filesystem persistence
+│   ├── audio_ingestion.py  # File validation helpers
+│   ├── export.py           # MD / JSON / TXT / CSV export
+│   ├── evaluation.py       # WER, DER, transcript statistics
+│   └── evidence.py         # Evidence reference validation
+├── tests/
+│   ├── conftest.py         # Shared pytest fixtures
+│   ├── test_schemas.py
+│   ├── test_pipeline.py
+│   ├── test_transcription.py
+│   ├── test_diarization.py
+│   ├── test_alignment.py
+│   ├── test_analysis.py
+│   ├── test_storage.py
+│   ├── test_audio_ingestion.py
+│   ├── test_export.py
+│   ├── test_evaluation.py
+│   └── test_evidence.py
+├── .streamlit/
+│   └── config.toml         # Streamlit theme and upload size
+├── .env.example            # Environment variable template
+├── requirements.txt        # Python dependencies
+└── data/                   # Created at runtime — excluded from git
+    ├── conversations.db    # SQLite database
+    └── meetings/           # Per-meeting audio, transcripts, analyses
+```
+
+---
+
+## 11. Running Tests
+
+```powershell
+# Run the full test suite
+pytest
+
+# With verbose output
+pytest -v
+
+# A specific module
+pytest tests/test_diarization.py -v
+```
+
+**Result: 91 tests pass.**
+
+Tests cover schemas, pipeline stages, transcription (mocked model), diarization, alignment, analysis (mocked Ollama), storage (SQLite), audio ingestion, export, evaluation, and evidence validation.
+
+> Tests do **not** require Ollama or a GPU. All external calls are mocked.
+
+---
+
+## 12. Evaluation
+
+The Evaluation page (accessible from the Results page) reports:
+
+| Metric | Description |
+|---|---|
+| Segment count | Number of transcript segments |
+| Word count | Total words transcribed |
+| Speaker count | Number of distinct speakers detected |
+| Processing time | Per-stage breakdown (transcription, diarization, analysis) |
+| WER | Word Error Rate — only if you paste a reference transcript |
+| DER | Diarization Error Rate — only if you paste a reference diarization |
+
+WER is computed with [jiwer](https://github.com/jitsi/jiwer). DER uses a simple overlap-based calculation.
+
+---
+
+## 13. Known Limitations
+
+- **No real-time transcription** — file upload only.
+- **CPU-only** — transcription and diarization are slower than GPU-based tools. A 30-minute meeting takes roughly 3–8 minutes on a modern CPU with the `base` model.
+- **Speaker diarization accuracy** — MFCC + clustering is less accurate than neural diarization (pyannote). It works well for 2–4 clearly distinct speakers but may struggle with similar voices or high noise.
+- **LLM analysis quality** — depends on the Ollama model. `llama3.2:3b` is fast but can miss nuance. Use a larger model for critical meetings.
+- **No multi-channel audio** — stereo files are mixed to mono before processing.
+- **Language** — Whisper supports 99 languages, but analysis prompts are in English.
+- **Maximum file duration** — configurable via `MAX_DURATION_SECONDS`; default 2 hours.
+
+---
+
+## 14. Privacy & Security
+
+- **All processing is local.** No audio, transcript text, or analysis data is ever sent to an external server.
+- **Ollama runs locally.** The LLM is served by your local Ollama installation, not a cloud API.
+- **Data directory is excluded from git** (see `.gitignore`). Your meeting recordings and transcripts stay on your machine.
+- **No authentication.** The app is intended for local single-user use. Do not expose port 8520 to the internet.
+- **No telemetry.** There is no usage tracking, analytics, or crash reporting built into this application.
+- **`.env` is excluded from git.** It is listed in `.gitignore`. Never commit it.
+
+---
+
+## 15. License
+
+MIT License — see [LICENSE](LICENSE).
+
+---
+
+**Built with:** [Streamlit](https://streamlit.io) · [faster-whisper](https://github.com/SYSTRAN/faster-whisper) · [Ollama](https://ollama.com) · [librosa](https://librosa.org) · [scikit-learn](https://scikit-learn.org) · [SQLAlchemy](https://www.sqlalchemy.org) · [Pydantic](https://docs.pydantic.dev)
