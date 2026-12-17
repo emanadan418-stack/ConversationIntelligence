@@ -5,17 +5,17 @@ sqlalchemy>=2.0.0
 python-dotenv>=1.0.0
 
 # Audio processing
-librosa>=0.10.0
+librosa>=1.0.0
 soundfile>=0.12.0
-numpy>=1.24.0
-scipy>=1.11.0
+numpy>=2.1.0
+scipy>=1.15.0
 
 # STT
 faster-whisper>=1.0.0
 av>=13.0  # PyAV — required by faster-whisper for audio decoding (monkey-patched in src/transcription.py)
 
 # Speaker diarization (CPU-based, no credentials needed)
-scikit-learn>=1.3.0
+scikit-learn>=1.6.0
 
 # LLM
 ollama>=0.1.8
@@ -23,10 +23,6 @@ requests>=2.31.0
 
 # Evaluation
 jiwer>=3.0.0
-
-# Testing
-pytest>=7.4.0
-pytest-asyncio>=0.21.0
 
 # Note: ffmpeg is optional (improves MP3/M4A support)
 # Install via: winget install Gyan.FFmpeg  or  choco install ffmpeg

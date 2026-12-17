@@ -13,6 +13,10 @@ import time
 from datetime import datetime
 from typing import List, Optional
 
+from dotenv import load_dotenv
+
+load_dotenv()  # reads .env if present; no-op when file is absent (Streamlit Cloud, Docker)
+
 import streamlit as st
 
 # page config must come first

@@ -1,8 +1,5 @@
 # ConversationIntelligence
-
-A local, privacy-first meeting transcription and analysis tool. Upload an audio recording and get a full transcript with speaker labels, an AI-generated summary, decisions, action items, risks, and open questions — all running entirely on your own machine, with no audio or text ever sent to an external server.
-
----
+A local, privacy-first meeting transcription and analysis tool. Upload an audio recording and get a full transcript with speaker labels, an AI-generated summary, decisions, action items, risks, and open questions. In local and self-hosted deployments, processing stays on your own machine or server.
 
 ## Table of Contents
 
@@ -22,6 +19,7 @@ A local, privacy-first meeting transcription and analysis tool. Upload an audio 
 14. [Known Limitations](#14-known-limitations)
 15. [Privacy & Security](#15-privacy--security)
 16. [License](#16-license)
+17. [AMI Meeting Corpus](#17-ami-meeting-corpus)
 
 ---
 
@@ -291,39 +289,38 @@ ollama pull mistral:7b        # alternative
 ConversationIntelligence/
 ├── app.py                  # Streamlit UI (all pages)
 ├── src/
-│   ├── schemas.py          # Pydantic v2 data models
-│   ├── pipeline.py         # 8-stage processing coordinator
-│   ├── transcription.py    # faster-whisper STT
-│   ├── diarization.py      # MFCC-based speaker clustering
-│   ├── alignment.py        # Transcript + diarization merge
-│   ├── analysis.py         # Ollama LLM structured analysis
-│   ├── storage.py          # SQLite + filesystem persistence
-│   ├── audio_ingestion.py  # File validation helpers
-│   ├── export.py           # MD / JSON / TXT / CSV export
-│   ├── evaluation.py       # WER, DER, transcript statistics
-│   └── evidence.py         # Evidence reference validation
+│   ├── schemas.py              # Pydantic v2 data models
+│   ├── pipeline.py             # 8-stage processing coordinator
+│   ├── transcription.py        # faster-whisper STT
+│   ├── audio_preprocessing.py  # Resampling and format conversion
+│   ├── diarization.py          # MFCC-based speaker clustering
+│   ├── alignment.py            # Transcript + diarization merge
+│   ├── analysis.py             # Ollama LLM structured analysis
+│   ├── storage.py              # SQLite + filesystem persistence
+│   ├── audio_ingestion.py      # File validation helpers
+│   ├── export.py               # MD / JSON / TXT / CSV export
+│   ├── evaluation.py           # WER, DER, transcript statistics
+│   └── evidence.py             # Evidence reference validation
 ├── tests/
-│   ├── conftest.py         # Shared pytest fixtures
-│   ├── test_schemas.py
-│   ├── test_pipeline.py
-│   ├── test_transcription.py
-│   ├── test_diarization.py
-│   ├── test_alignment.py
-│   ├── test_analysis.py
-│   ├── test_storage.py
-│   ├── test_audio_ingestion.py
-│   ├── test_export.py
-│   ├── test_evaluation.py
-│   └── test_evidence.py
+│   ├── conftest.py             # Shared pytest fixtures (synthetic audio)
+│   ├── test_schemas.py         # Pydantic schema validation
+│   ├── test_pipeline.py        # Pipeline stages, alignment, speaker renaming
+│   ├── test_analysis.py        # LLM JSON extraction, rule-based fallback
+│   ├── test_audio.py           # Audio validation and preprocessing
+│   ├── test_evidence.py        # Evidence reference validation
+│   ├── test_export.py          # Markdown, JSON, CSV export
+│   ├── test_compat_bugs.py     # av monkey-patch, long-audio memory guards
+│   └── test_thread_safety.py   # Thread-safe status callback
 ├── .streamlit/
-│   └── config.toml         # Streamlit theme and upload size
-├── .env.example            # Environment variable template
-├── requirements.txt        # Python dependencies
-├── packages.txt            # System packages for Streamlit Community Cloud
-├── runtime.txt             # Python version for Streamlit Community Cloud
-├── Dockerfile              # Container build for self-hosted deployment
-├── .dockerignore           # Excludes data, venv, secrets from Docker image
-└── data/                   # Created at runtime — excluded from git
+│   └── config.toml             # Streamlit theme and upload size
+├── .env.example                # Environment variable template
+├── requirements.txt            # Runtime Python dependencies
+├── requirements-dev.txt        # Testing dependencies (includes requirements.txt)
+├── packages.txt                # System packages for Streamlit Community Cloud
+├── runtime.txt                 # Python version for Streamlit Community Cloud
+├── Dockerfile                  # Container build for self-hosted deployment
+├── .dockerignore               # Excludes data, venv, secrets from Docker image
+└── data/                       # Created at runtime — excluded from git
     ├── conversations.db    # SQLite database
     └── meetings/           # Per-meeting audio, transcripts, analyses
 ```
@@ -333,6 +330,9 @@ ConversationIntelligence/
 ## 12. Running Tests
 
 ```powershell
+# Install test dependencies
+pip install -r requirements-dev.txt
+
 # Run the full test suite
 pytest
 
@@ -340,14 +340,14 @@ pytest
 pytest -v
 
 # A specific module
-pytest tests/test_diarization.py -v
+pytest tests/test_analysis.py -v
 ```
 
 **Result: 91 tests pass.**
 
-Tests cover schemas, pipeline stages, transcription (mocked model), diarization, alignment, analysis (mocked Ollama), storage (SQLite), audio ingestion, export, evaluation, and evidence validation.
+Tests cover Pydantic schemas, pipeline stages (alignment, speaker renaming), LLM analysis (JSON extraction, rule-based fallback), audio validation and preprocessing, evidence reference validation, export formats (Markdown, JSON, CSV), the `av` compatibility patch, and thread safety of the status callback.
 
-> Tests do **not** require Ollama or a GPU. All external calls are mocked.
+> Tests do **not** require Ollama or a GPU. All external calls are mocked. Test audio is generated synthetically — no real recordings are required.
 
 ---
 
@@ -378,22 +378,48 @@ WER is computed with [jiwer](https://github.com/jitsi/jiwer). DER uses a simple 
 - **Language** — Whisper supports 99 languages, but analysis prompts are in English.
 - **Maximum file duration** — configurable via `MAX_DURATION_SECONDS`; default 2 hours.
 
----
 
 ## 15. Privacy & Security
 
-- **All processing is local.** No audio, transcript text, or analysis data is ever sent to an external server.
-- **Ollama runs locally.** The LLM is served by your local Ollama installation, not a cloud API.
-- **Data directory is excluded from git** (see `.gitignore`). Your meeting recordings and transcripts stay on your machine.
-- **No authentication.** The app is intended for local single-user use. Do not expose port 8520 to the internet.
-- **No telemetry.** There is no usage tracking, analytics, or crash reporting built into this application.
-- **`.env` is excluded from git.** It is listed in `.gitignore`. Never commit it.
+- **Local and self-hosted processing:** Audio, transcripts, and analysis are processed on your own machine or server.
+- **Ollama runs locally:** The LLM is served by your local Ollama installation, not a cloud API.
+- **Streamlit Community Cloud:** Uploaded data is processed on Streamlit's hosted infrastructure. Do not upload confidential recordings there.
+- **Data directory is excluded from git** (see `.gitignore`). Your meeting recordings and transcripts are not included in the source repository.
+- **No authentication:** The app is intended for local single-user use. Do not expose port 8520 to the internet.
 
 ---
+
 
 ## 16. License
 
 MIT License — see [LICENSE](LICENSE).
+
+---
+
+## 17. AMI Meeting Corpus
+
+This project recommends the **AMI Meeting Corpus** as the principal dataset for formal evaluation of transcription quality (WER) and speaker diarization (DER).
+
+**What the AMI corpus is:**
+The AMI corpus contains approximately 100 hours of meeting recordings made in controlled conditions, with professional annotations for transcription, speaker turns, topics, and meeting summaries. The scenario meetings (ES-series) used participants in scripted roles — such as a product-design team creating a remote control — specifically to support speech and NLP research.
+
+**Official source and citation:**
+
+> Carletta, J., Ashby, S., Bourban, S., Flynn, M., Guillemot, M., Hain, T., Kilgour, J., Macherey, K., Macherey, W., Noth, E., Paci, F., Renals, S., Riedhammer, K., Seidl, T., Stüker, S., Tüske, M., & Waibel, A. (2005). *The AMI Meeting Corpus: A Pre-Announcement.* In S. Renals & S. Bengio (Eds.), Machine Learning for Multimodal Interaction (MLMI 2005), Lecture Notes in Computer Science, vol. 3869. Springer, Berlin, Heidelberg.
+
+Corpus access: [https://groups.inf.ed.ac.uk/ami/corpus/](https://groups.inf.ed.ac.uk/ami/corpus/)
+License: Creative Commons Attribution 4.0 International (CC BY 4.0) — free for research and commercial use with attribution.
+
+**Data bundled with this repository:**
+
+**None.** No AMI recordings, reference transcripts, speaker annotations, or derived outputs are included in this repository.
+
+The `data/` directory, which stores uploaded recordings and all pipeline outputs (transcripts, analyses, the SQLite database), is listed in `.gitignore` and is never committed. During development, meeting ES2008a (Mix-Headset channel) was uploaded manually through the application's upload interface for end-to-end pipeline testing. That local copy is not part of the source tree.
+
+To evaluate this application against the AMI corpus:
+1. Download a recording and its reference transcript from the corpus distribution page above.
+2. Upload the recording through the app's Home page.
+3. Paste the reference transcript in the Evaluation page to compute WER.
 
 ---
 

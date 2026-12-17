@@ -95,7 +95,6 @@ def test_session_state_is_not_accessed_in_thread():
     )
 
 
-# ---------------------------------------------------------------------------
 # 2. Pipeline status_callback integration (no Whisper download needed)
 # ---------------------------------------------------------------------------
 
