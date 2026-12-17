@@ -102,7 +102,15 @@ def run_pipeline(
     save_job(job)
 
     # ---- Stage 4: Transcribe ----------------------------------------------
-    _stage(job, "transcribe", ProcessingStatus.TRANSCRIBING, f"Transcribing with Whisper ({whisper_model})…", cb)
+    from .transcription import _model_cache  # check if model already loaded
+    _model_sizes = {"tiny": "~75 MB", "base": "~145 MB", "small": "~460 MB",
+                    "medium": "~1.5 GB", "large-v3": "~3 GB"}
+    if whisper_model not in _model_cache:
+        _download_note = f" — first use: downloading {_model_sizes.get(whisper_model, 'model')} on first run"
+    else:
+        _download_note = ""
+    _stage(job, "transcribe", ProcessingStatus.TRANSCRIBING,
+           f"Transcribing with Whisper ({whisper_model}){_download_note}…", cb)
     t0 = time.time()
     ok, msg, transcript = transcribe(preprocessed_path, job.meeting_id, model_size=whisper_model)
     _record_stage(job, "transcribe", ok, time.time() - t0, None if ok else msg)

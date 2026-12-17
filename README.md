@@ -13,14 +13,15 @@ A local, privacy-first meeting transcription and analysis tool. Upload an audio 
 5. [Installation](#5-installation)
 6. [Configuration](#6-configuration)
 7. [Quick Start](#7-quick-start)
-8. [Pipeline Stages](#8-pipeline-stages)
-9. [Models](#9-models)
-10. [Project Structure](#10-project-structure)
-11. [Running Tests](#11-running-tests)
-12. [Evaluation](#12-evaluation)
-13. [Known Limitations](#13-known-limitations)
-14. [Privacy & Security](#14-privacy--security)
-15. [License](#15-license)
+8. [Deployment Options](#8-deployment-options)
+9. [Pipeline Stages](#9-pipeline-stages)
+10. [Models](#10-models)
+11. [Project Structure](#11-project-structure)
+12. [Running Tests](#12-running-tests)
+13. [Evaluation](#13-evaluation)
+14. [Known Limitations](#14-known-limitations)
+15. [Privacy & Security](#15-privacy--security)
+16. [License](#16-license)
 
 ---
 
@@ -124,7 +125,7 @@ Or download from [https://ffmpeg.org/download.html](https://ffmpeg.org/download.
 ### 5.4 Clone the repository
 
 ```powershell
-git clone https://github.com/YOUR_USERNAME/ConversationIntelligence.git
+git clone https://github.com/emanadan418-stack/ConversationIntelligence.git
 cd ConversationIntelligence
 ```
 
@@ -187,7 +188,60 @@ Open [http://localhost:8520](http://localhost:8520) in your browser.
 
 ---
 
-## 8. Pipeline Stages
+## 8. Deployment Options
+
+### 8.1 Local (recommended for full functionality)
+
+The only deployment that gives you all features — Ollama LLM analysis, persistent storage, and no memory limits:
+
+```powershell
+streamlit run app.py --server.port 8520
+```
+
+### 8.2 Docker (self-hosted server)
+
+The recommended path for running on a VM or home server. Ollama must run on the host or a reachable address.
+
+```bash
+# Build
+docker build -t conversation-intelligence .
+
+# Run — mount volumes for persistent data and cached Whisper models
+docker run -p 8520:8520 \
+  -e OLLAMA_HOST=http://host.docker.internal:11434 \
+  -v $(pwd)/data:/app/data \
+  -v whisper-cache:/app/cache/huggingface \
+  conversation-intelligence
+```
+
+> **Linux Docker:** `host.docker.internal` is not set automatically. Add `--add-host=host.docker.internal:host-gateway` to the `docker run` command, or set `OLLAMA_HOST` to the host's LAN IP (e.g. `http://192.168.1.x:11434`).
+
+**Volume details:**
+
+| Volume path | Contents | Why persistent |
+|---|---|---|
+| `/app/data` | SQLite DB, audio files, transcripts | Lost without it on container restart |
+| `/app/cache/huggingface` | Whisper model files (~145 MB–3 GB) | Avoids re-downloading on every restart |
+
+### 8.3 Streamlit Community Cloud — honest limitations
+
+You can deploy to [Streamlit Community Cloud](https://streamlit.io/cloud) for free, but expect these constraints:
+
+| Capability | Local | Streamlit Cloud |
+|---|---|---|
+| Speech-to-text | ✅ Full | ✅ Works (slow on free tier) |
+| Speaker diarization | ✅ Full | ✅ Works |
+| LLM analysis | ✅ Ollama | ⚠️ **Falls back to pattern matching** — Ollama is not available |
+| Data persistence | ✅ SQLite on disk | ❌ Ephemeral — lost on each restart |
+| RAM | ≥ 8 GB recommended | 1 GB free tier (may OOM on `small`+ Whisper model) |
+| Whisper model download | Once, cached | On every cold start (~145 MB for `base`) |
+
+**Verdict:** Streamlit Community Cloud is suitable for demos but not for real meeting analysis. Use local or Docker for production use.
+
+---
+
+## 9. Pipeline Stages
+
 
 | Stage | Module | What happens |
 |---|---|---|
@@ -204,7 +258,7 @@ Diarization uses a silhouette-score sweep to estimate speaker count automaticall
 
 ---
 
-## 9. Models
+## 10. Models
 
 ### Speech-to-Text (Whisper)
 
@@ -231,7 +285,7 @@ ollama pull mistral:7b        # alternative
 
 ---
 
-## 10. Project Structure
+## 11. Project Structure
 
 ```
 ConversationIntelligence/
@@ -265,6 +319,10 @@ ConversationIntelligence/
 │   └── config.toml         # Streamlit theme and upload size
 ├── .env.example            # Environment variable template
 ├── requirements.txt        # Python dependencies
+├── packages.txt            # System packages for Streamlit Community Cloud
+├── runtime.txt             # Python version for Streamlit Community Cloud
+├── Dockerfile              # Container build for self-hosted deployment
+├── .dockerignore           # Excludes data, venv, secrets from Docker image
 └── data/                   # Created at runtime — excluded from git
     ├── conversations.db    # SQLite database
     └── meetings/           # Per-meeting audio, transcripts, analyses
@@ -272,7 +330,7 @@ ConversationIntelligence/
 
 ---
 
-## 11. Running Tests
+## 12. Running Tests
 
 ```powershell
 # Run the full test suite
@@ -293,7 +351,7 @@ Tests cover schemas, pipeline stages, transcription (mocked model), diarization,
 
 ---
 
-## 12. Evaluation
+## 13. Evaluation
 
 The Evaluation page (accessible from the Results page) reports:
 
@@ -310,7 +368,7 @@ WER is computed with [jiwer](https://github.com/jitsi/jiwer). DER uses a simple 
 
 ---
 
-## 13. Known Limitations
+## 14. Known Limitations
 
 - **No real-time transcription** — file upload only.
 - **CPU-only** — transcription and diarization are slower than GPU-based tools. A 30-minute meeting takes roughly 3–8 minutes on a modern CPU with the `base` model.
@@ -322,7 +380,7 @@ WER is computed with [jiwer](https://github.com/jitsi/jiwer). DER uses a simple 
 
 ---
 
-## 14. Privacy & Security
+## 15. Privacy & Security
 
 - **All processing is local.** No audio, transcript text, or analysis data is ever sent to an external server.
 - **Ollama runs locally.** The LLM is served by your local Ollama installation, not a cloud API.
@@ -333,7 +391,7 @@ WER is computed with [jiwer](https://github.com/jitsi/jiwer). DER uses a simple 
 
 ---
 
-## 15. License
+## 16. License
 
 MIT License — see [LICENSE](LICENSE).
 

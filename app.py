@@ -23,7 +23,7 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-pathlib.Path("./data/meetings").mkdir(parents=True, exist_ok=True)
+pathlib.Path(os.getenv("DATA_DIR", "./data")).joinpath("meetings").mkdir(parents=True, exist_ok=True)
 
 from src.audio_ingestion import format_duration, format_file_size
 from src.evaluation import transcript_stats
@@ -1078,8 +1078,10 @@ def page_settings():
             "Whisper model (STT)",
             ["tiny", "base", "small", "medium"],
             index=["tiny","base","small","medium"].index(os.getenv("WHISPER_MODEL","base")),
-            help="'tiny' is fastest; 'base' balances quality and speed on CPU.",
+            help="Models are downloaded on first use from Hugging Face. tiny≈75 MB · base≈145 MB · small≈460 MB · medium≈1.5 GB. CPU-only; 'base' recommended for most machines.",
         )
+        _whisper_sizes = {"tiny": "~75 MB", "base": "~145 MB", "small": "~460 MB", "medium": "~1.5 GB"}
+        st.caption(f"**{new_whisper}** — size: {_whisper_sizes.get(new_whisper,'?')} · downloaded on first use to `~/.cache/huggingface/`")
         new_ollama = st.text_input(
             "Ollama model (analysis)",
             value=os.getenv("OLLAMA_MODEL","llama3.2:3b"),
@@ -1090,7 +1092,7 @@ def page_settings():
         st.markdown('<div class="settings-sec"><div class="settings-ttl">Processing limits</div>', unsafe_allow_html=True)
         max_mb  = st.number_input("Max file size (MB)",   min_value=10,  max_value=2000, value=500)
         max_hrs = st.number_input("Max duration (hours)", min_value=0.1, max_value=10.0, value=2.0, step=0.5)
-        data_dir = st.text_input("Data directory", value="./data")
+        data_dir = st.text_input("Data directory", value=os.getenv("DATA_DIR", "./data"))
         st.markdown('</div>', unsafe_allow_html=True)
 
     with right:
@@ -1126,10 +1128,13 @@ Use <strong>Delete</strong> on the Results page to remove a meeting and all its 
             f"MAX_FILE_SIZE_MB={max_mb}",
             f"MAX_DURATION_SECONDS={int(max_hrs * 3600)}",
             f"DATA_DIR={data_dir}",
-            "OLLAMA_HOST=http://localhost:11434",
+            f"OLLAMA_HOST={os.getenv('OLLAMA_HOST', 'http://localhost:11434')}",
         ]
-        env_path.write_text("\n".join(lines), encoding="utf-8")
-        st.success(".env updated. Restart the app to apply the new settings.")
+        try:
+            env_path.write_text("\n".join(lines), encoding="utf-8")
+            st.success(".env updated. Restart the app to apply the new settings.")
+        except OSError as _e:
+            st.warning(f"Could not write .env ({_e}). Set environment variables directly on your deployment platform instead.")
 
 
 # ── Router ───────────────────────────────────────────────────────────────────
